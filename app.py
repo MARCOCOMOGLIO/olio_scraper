@@ -189,19 +189,15 @@ with st.sidebar:
 # --- Data and Prediction Logic ---
 @st.cache_data(ttl=3600)
 def get_oil_data(symbol="CL=F", period="1y"):
-    """Fetch historical oil data using yfinance with retries and custom session to avoid 429 Rate Limits"""
-    session = requests.Session()
-    # Adding a generic user-agent often helps bypass basic rate limits imposed on default Python requests
-    session.headers.update({
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-    })
+    """Fetch historical oil data using yfinance with retries to avoid 429 Rate Limits"""
     
     max_retries = 3
     base_wait = 2
     
     for attempt in range(max_retries):
         try:
-            ticker = yf.Ticker(symbol, session=session)
+            # Do NOT pass a custom requests.Session(), yfinance needs curl_cffi internally now
+            ticker = yf.Ticker(symbol)
             hist = ticker.history(period=period)
             
             if hist is not None and not hist.empty:
