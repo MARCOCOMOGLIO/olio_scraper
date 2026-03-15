@@ -9,6 +9,7 @@ from transformers import pipeline
 import requests
 from bs4 import BeautifulSoup
 import plotly.graph_objs as go
+import time
 
 st.set_page_config(
     page_title="Oil Price Video Scraper",
@@ -188,19 +189,38 @@ with st.sidebar:
 # --- Data and Prediction Logic ---
 @st.cache_data(ttl=3600)
 def get_oil_data(symbol="CL=F", period="1y"):
-    """Fetch historical oil data using yfinance (CL=F for WTI, BZ=F for Brent)"""
-    try:
-        ticker = yf.Ticker(symbol)
-        hist = ticker.history(period=period)
-        if hist.empty:
-            return None
-        hist.reset_index(inplace=True)
-        # Convert timezone-aware datetimes to timezone-naive
-        hist['Date'] = pd.to_datetime(hist['Date']).dt.tz_localize(None)
-        return hist[['Date', 'Close']]
-    except Exception as e:
-        st.error(f"Errore nel fetch dei dati storici: {e}")
-        return None
+    """Fetch historical oil data using yfinance with retries and custom session to avoid 429 Rate Limits"""
+    session = requests.Session()
+    # Adding a generic user-agent often helps bypass basic rate limits imposed on default Python requests
+    session.headers.update({
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+    })
+    
+    max_retries = 3
+    base_wait = 2
+    
+    for attempt in range(max_retries):
+        try:
+            ticker = yf.Ticker(symbol, session=session)
+            hist = ticker.history(period=period)
+            
+            if hist is not None and not hist.empty:
+                hist.reset_index(inplace=True)
+                # Convert timezone-aware datetimes to timezone-naive
+                hist['Date'] = pd.to_datetime(hist['Date']).dt.tz_localize(None)
+                return hist[['Date', 'Close']]
+            
+        except Exception as e:
+            if "Too Many Requests" in str(e) or "Rate limited" in str(e) or "429" in str(e):
+                st.toast(f"⚠️ Rate limit yfinance superato. Tentativo {attempt + 1}/{max_retries} tra {base_wait}s...")
+                time.sleep(base_wait)
+                base_wait *= 2  # Exponential backoff
+            else:
+                st.error(f"Errore nel fetch dei dati storici: {e}")
+                return None
+                
+    st.error("Raggiunto il limite massimo di tentativi API per i dati storici (Too Many Requests). Riprova tra 1-2 ore.")
+    return None
 
 def predict_oil_price(df):
     """Predict 15d, 1m (30d), 3m (90d), 1y (365d) trajectories using ARIMA(5,1,0) model"""
