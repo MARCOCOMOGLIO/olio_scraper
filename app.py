@@ -354,6 +354,7 @@ if st.button("Cerca e Analizza Analisi Dati e Video", use_container_width=True):
     with col1:
         st.subheader("📈 Andamento e Previsioni (WTI Crude Oil)")
         with st.spinner("Scaricamento dati storici e calcolo previsioni..."):
+            preds = None
             hist_data = get_oil_data()
             if hist_data is not None:
                 preds, traj_df = predict_oil_price(hist_data)
